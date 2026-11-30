@@ -21,6 +21,7 @@ mod paths;
 mod process;
 mod request;
 mod view;
+mod windows_env;
 
 use lithe_plugin_sdk::Backend;
 use paths::Workspace;
