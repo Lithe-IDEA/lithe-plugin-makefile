@@ -33,11 +33,15 @@ pub fn run(
     mut on_chunk: impl FnMut(&[u8]) -> Result<(), FunctionError>,
 ) -> Result<i32, FunctionError> {
     cancellation.check()?;
+    let mut environment = invocation.environment.clone();
+    #[cfg(windows)]
+    crate::windows_env::apply_to_process_env(&invocation.program, &mut environment);
+
     let mut command = Command::new(&invocation.program);
     command
         .args(&invocation.arguments)
         .current_dir(&invocation.directory)
-        .envs(invocation.environment.iter().map(|(k, v)| (k, v)))
+        .envs(environment.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -181,4 +185,82 @@ fn stop(child: &mut Child, already_exited: bool) {
 fn stop(child: &mut Child, _already_exited: bool) {
     let _ = child.kill();
     let _ = child.wait();
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::path::Path;
+
+    fn find_on_path(name: &str) -> Option<PathBuf> {
+        let path = std::env::var_os("PATH")?;
+        for dir in std::env::split_paths(&path) {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn make_runs_env_bash_script_when_system32_precedes_git_usr_bin() {
+        let Some(make_exe) = find_on_path("make.exe") else {
+            return;
+        };
+        let git_usr_bin = Path::new(r"C:\Program Files\Git\usr\bin");
+        let system32 = Path::new(r"C:\Windows\System32");
+        if !git_usr_bin.join("bash.exe").is_file() || !system32.join("bash.exe").is_file() {
+            return;
+        }
+
+        let dir = std::env::temp_dir().join(format!(
+            "lithe-makefile-process-win-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("scripts")).unwrap();
+        fs::write(
+            dir.join("scripts/hello.sh"),
+            "#!/usr/bin/env bash\necho \"ok-from-bash:$1\"\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("Makefile"),
+            "hello:\n\tscripts/hello.sh world\n",
+        )
+        .unwrap();
+
+        let original_path = std::env::var_os("PATH").unwrap_or_default();
+        let test_path = format!(
+            "{};{};{}",
+            system32.display(),
+            make_exe.parent().unwrap().display(),
+            git_usr_bin.display()
+        );
+        let invocation = Invocation {
+            program: make_exe,
+            arguments: vec![OsString::from("hello")],
+            directory: dir.clone(),
+            environment: vec![
+                (OsString::from("PATH"), OsString::from(test_path)),
+                (OsString::from("SystemRoot"), std::env::var_os("SystemRoot").unwrap_or_else(|| OsString::from(r"C:\Windows"))),
+            ],
+        };
+        let _ = original_path;
+
+        let cancel = Cancellation::new();
+        let mut out = Vec::new();
+        let code = run(&invocation, &cancel, |chunk| {
+            out.extend_from_slice(chunk);
+            Ok(())
+        })
+        .unwrap();
+
+        let _ = fs::remove_dir_all(&dir);
+        let text = String::from_utf8_lossy(&out);
+        assert_eq!(code, 0, "output was: {text}");
+        assert!(text.contains("ok-from-bash:world"), "output was: {text}");
+    }
 }

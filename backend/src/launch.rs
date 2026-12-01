@@ -73,6 +73,8 @@ pub fn prepare_run(
     for (k, v) in request::string_map(&launch_options["environment"]) {
         environment.insert(k, Value::String(v));
     }
+    #[cfg(windows)]
+    crate::windows_env::apply_to_launch_env(&request.make_program(), &mut environment);
 
     Ok(json!({
         "executable": {

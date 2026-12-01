@@ -13,7 +13,10 @@
         "io.github.lithe-idea.makefile-build/plugin.json",
         "backend/src/database.rs",
         "backend/src/parser.rs",
-        "backend/src/model.rs"
+        "backend/src/model.rs",
+        "backend/src/process.rs",
+        "backend/src/launch.rs",
+        "backend/src/windows_env.rs"
       ]
     },
     {
