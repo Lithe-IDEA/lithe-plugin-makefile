@@ -2,7 +2,7 @@
   "schemaVersion": 0,
   "id": "io.github.lithe-idea.makefile-build",
   "displayName": "Makefile",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "repository": "https://github.com/Lithe-IDEA/lithe-plugin-makefile",
   "pluginAPIVersion": 0,
   "requires": {
