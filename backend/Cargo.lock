@@ -32,7 +32,7 @@ dependencies = [
 
 [[package]]
 name = "makefile-build-backend"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "libc",
  "lithe-plugin-sdk",
