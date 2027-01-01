@@ -16,61 +16,44 @@ jobs:
     permissions:
       contents: read
 
-  # Darwin needs Apple's SDK, lipo and codesign.
-  backend:
-    runs-on: ${{ matrix.os }}
+  darwin-build:
+    uses: ./.github/workflows/darwin.yml
+    permissions:
+      contents: read
+
+  linux-build:
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     permissions:
       contents: read
-    strategy:
-      matrix:
-        include:
-          - os: macos-15-intel
-            targets: aarch64-apple-darwin x86_64-apple-darwin
-          - os: ubuntu-24.04-arm
-            targets: aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Install Rust targets
-        shell: bash
-        run: rustup target add ${{ matrix.targets }}
+        run: rustup target add aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu
       - name: Install the cross linker for Linux x64
-        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y gcc-x86-64-linux-gnu libc6-dev-amd64-cross
-      - name: Build the universal Mac backend
-        if: runner.os == 'macOS'
-        run: node scripts/build-backend.mjs darwin
       - name: Build both Linux backends on ARM64
-        if: runner.os == 'Linux'
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: x86_64-linux-gnu-gcc
         run: |
           node scripts/build-backend.mjs linux-arm64
           node scripts/build-backend.mjs linux-x64
       - uses: actions/upload-artifact@v4
-        if: runner.os == 'macOS'
-        with:
-          name: backend-darwin
-          path: .artifacts/backend-darwin
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: runner.os == 'Linux'
         with:
           name: backend-linux-arm64
           path: .artifacts/backend-linux-arm64
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: runner.os == 'Linux'
         with:
           name: backend-linux-x64
           path: .artifacts/backend-linux-x64
           if-no-files-found: error
 
   release:
-    needs: [backend, windows-build]
+    needs: [darwin-build, linux-build, windows-build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

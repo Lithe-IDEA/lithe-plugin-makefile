@@ -10,7 +10,7 @@
 //   linux-arm64     aarch64-unknown-linux-gnu
 //
 // Linux hosts use cargo-xwin and LLVM for both MSVC targets. Windows hosts
-// use the native toolchain. Only macOS can merge and sign the Darwin slices.
+// use the native toolchain. Linux uses cargo-zigbuild and rcodesign for Darwin.
 //
 // Usage: node scripts/build-backend.mjs <darwin|darwin-local|windows-x64|windows-arm64|linux-x64|linux-arm64>
 
@@ -61,7 +61,8 @@ if (!spec) {
   process.exit(2);
 }
 const useXwin = process.platform === "linux" && spec.host === "win32";
-if (process.platform !== spec.host && !useXwin) {
+const useZig = process.platform === "linux" && platform === "darwin";
+if (process.platform !== spec.host && !useXwin && !useZig) {
   console.error(`✗ ${platform} builds on ${spec.host}, this is ${process.platform}`);
   process.exit(1);
 }
@@ -78,13 +79,22 @@ if (spec.targets.length === 0) {
   });
   copyFileSync(join(BACKEND, "target", "release", spec.program), program);
 } else {
-  const built = spec.targets.map((target) => {
-    execFileSync("cargo", [...(useXwin ? ["xwin"] : []), "build", "--release", "--locked", "--target", target], {
+  // universal2 builds both slices. Reserve space for the x86_64 signature command.
+  const targets = useZig ? ["universal2-apple-darwin"] : spec.targets;
+  const build = useZig ? ["zigbuild"] : useXwin ? ["xwin", "build"] : ["build"];
+  if (useZig) {
+    process.env.MACOSX_DEPLOYMENT_TARGET ??= "11.0";
+    process.env.RUSTFLAGS = [process.env.RUSTFLAGS, "-C link-arg=-Wl,-headerpad,0x1000"].filter(Boolean).join(" ");
+  }
+  const built = targets.map((target) => {
+    execFileSync("cargo", [...build, "--release", "--locked", "--target", target], {
       cwd: BACKEND, stdio: "inherit", timeout: CARGO_TIMEOUT_MS,
     });
     return join(BACKEND, "target", target, "release", spec.program);
   });
-  if (built.length === 1) {
+  if (useZig) {
+    execFileSync("rcodesign", ["sign", built[0], program], { stdio: "inherit", timeout: 60_000 });
+  } else if (built.length === 1) {
     copyFileSync(built[0], program);
   } else {
     execFileSync("lipo", ["-create", ...built, "-output", program], { stdio: "inherit", timeout: 60_000 });
