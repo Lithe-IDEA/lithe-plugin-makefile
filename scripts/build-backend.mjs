@@ -6,8 +6,11 @@
 //   darwin-local    host-arch macOS binary for quick local iteration
 //   windows-x64     x86_64-pc-windows-msvc  (backend.exe)
 //   windows-arm64   aarch64-pc-windows-msvc (backend.exe)
-//   linux-x64       x86_64-unknown-linux-musl (or gnu)
-//   linux-arm64     aarch64-unknown-linux-musl (or gnu)
+//   linux-x64       x86_64-unknown-linux-gnu
+//   linux-arm64     aarch64-unknown-linux-gnu
+//
+// Linux hosts use cargo-xwin and LLVM for both MSVC targets. Windows hosts
+// use the native toolchain. Only macOS can merge and sign the Darwin slices.
 //
 // Usage: node scripts/build-backend.mjs <darwin|darwin-local|windows-x64|windows-arm64|linux-x64|linux-arm64>
 
@@ -57,7 +60,8 @@ if (!spec) {
   console.error(`usage: node scripts/build-backend.mjs <${Object.keys(PLATFORMS).join("|")}>`);
   process.exit(2);
 }
-if (process.platform !== spec.host) {
+const useXwin = process.platform === "linux" && spec.host === "win32";
+if (process.platform !== spec.host && !useXwin) {
   console.error(`✗ ${platform} builds on ${spec.host}, this is ${process.platform}`);
   process.exit(1);
 }
@@ -75,7 +79,7 @@ if (spec.targets.length === 0) {
   copyFileSync(join(BACKEND, "target", "release", spec.program), program);
 } else {
   const built = spec.targets.map((target) => {
-    execFileSync("cargo", ["build", "--release", "--locked", "--target", target], {
+    execFileSync("cargo", [...(useXwin ? ["xwin"] : []), "build", "--release", "--locked", "--target", target], {
       cwd: BACKEND, stdio: "inherit", timeout: CARGO_TIMEOUT_MS,
     });
     return join(BACKEND, "target", target, "release", spec.program);

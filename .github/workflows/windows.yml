@@ -1,0 +1,58 @@
+name: Windows backends
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # Both MSVC targets share the SDK download and host build dependencies.
+  windows:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          targets: x86_64-pc-windows-msvc, aarch64-pc-windows-msvc
+      - uses: taiki-e/install-action@3e258e9f8bebcb4a8b78db183a4c155b8469827b # v2
+        with:
+          tool: cargo-xwin@0.25.0
+      - name: Use the runner's LLVM tools for MSVC
+        run: echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/cargo-xwin/xwin
+          key: cargo-xwin-0.25.0-msvc-x64-arm64
+      - name: Cross-compile both Windows backends
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          node scripts/build-backend.mjs windows-x64
+          node scripts/build-backend.mjs windows-arm64
+      - name: Check Windows runtime dependencies
+        run: |
+          for backend in .artifacts/backend-windows-{x64,arm64}/backend.exe; do
+            llvm-objdump -p "$backend" > "$RUNNER_TEMP/imports.txt"
+            grep -i 'DLL Name:' "$RUNNER_TEMP/imports.txt"
+            if grep -Ei 'DLL Name:.*(VCRUNTIME|MSVCP|libgcc|libstdc|libwinpthread)' "$RUNNER_TEMP/imports.txt"; then
+              echo "::error::$backend requires a separate compiler runtime"
+              exit 1
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backend-windows-x64
+          path: .artifacts/backend-windows-x64
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backend-windows-arm64
+          path: .artifacts/backend-windows-arm64
+          if-no-files-found: error

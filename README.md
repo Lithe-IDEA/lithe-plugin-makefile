@@ -12,6 +12,8 @@ Provides native Makefile build system integration for Lithe (independent of any 
 
 Supported release targets: `darwin` (universal arm64 + x86_64), `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64`.
 
+Release builds both Linux targets on ARM64 Ubuntu with the GNU x64 cross linker, and both Windows targets with cargo-xwin and LLVM. Only the universal binary needs macOS for `lipo` and signing. CI runs `verify-protocol.mjs` with the cross-built x64 executable and GNU Make on Windows.
+
 ```bash
 cd backend && cargo test
 node scripts/build-backend.mjs darwin

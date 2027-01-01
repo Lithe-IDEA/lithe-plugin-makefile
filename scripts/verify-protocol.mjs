@@ -14,9 +14,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const backendPath = resolve(".artifacts/backend-darwin/backend");
+const backendPath = resolve(process.argv[2] ?? ".artifacts/backend-darwin/backend");
 const workspace = mkdtempSync(join(tmpdir(), "lithe-makefile-e2e-"));
 
+let proc;
 try {
   mkdirSync(join(workspace, "mk"), { recursive: true });
   writeFileSync(
@@ -47,9 +48,11 @@ try {
     ].join("\n"),
   );
 
-  const proc = spawn(backendPath, [], {
+  proc = spawn(backendPath, [], {
     cwd: workspace,
     stdio: ["pipe", "pipe", "pipe"],
+    timeout: 90_000,
+    killSignal: "SIGKILL",
   });
 
   let stderr = "";
@@ -211,5 +214,6 @@ try {
   assert.equal(exitCode, 0, `expected clean exit 0, got ${exitCode}, stderr: ${stderr}`);
   console.log("✓ Protocol E2E verified: initialize, model, prepareRun, stale-target error, execute, lithe/log, shutdown");
 } finally {
+  if (proc?.exitCode === null) proc.kill("SIGKILL");
   rmSync(workspace, { recursive: true, force: true });
 }
