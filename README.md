@@ -12,10 +12,10 @@ Provides native Makefile build system integration for Lithe (independent of any 
 
 Supported release targets: `darwin` (universal arm64 + x86_64), `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64`.
 
-Release builds both Linux targets on ARM64 Ubuntu with the GNU x64 cross linker, and both Windows targets with cargo-xwin and LLVM. Only the universal binary needs macOS for `lipo` and signing. CI runs `verify-protocol.mjs` with the cross-built x64 executable and GNU Make on Windows.
+Release builds both Linux targets on ARM64 Ubuntu with the GNU x64 cross linker, and both Windows targets with cargo-xwin and LLVM. The same Linux runner type builds the universal Mac backend with Zig, `cargo-zigbuild` and `rcodesign`. Native CI runs `verify-protocol.mjs` with GNU Make on Windows and macOS.
 
 ```bash
-cd backend && cargo test
+cargo test --locked --manifest-path backend/Cargo.toml
 node scripts/build-backend.mjs darwin
 node scripts/package.mjs --platforms darwin
 node scripts/verify-protocol.mjs
