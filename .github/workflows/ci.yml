@@ -4,6 +4,7 @@ on:
   push:
     branches: ["main"]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -33,12 +34,38 @@ jobs:
       - name: Exercise the cross-built backend with GNU Make
         run: node scripts/verify-protocol.mjs .artifacts/backend-windows-x64/backend.exe
 
-  test:
-    runs-on: ${{ matrix.os }}
+  darwin-build:
+    uses: ./.github/workflows/darwin.yml
+    permissions:
+      contents: read
+
+  macos:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: darwin-build
+    runs-on: macos-latest
     timeout-minutes: 20
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cargo test --locked --manifest-path backend/Cargo.toml
+      - uses: actions/download-artifact@v4
+        with:
+          name: backend-darwin
+          path: .artifacts/backend-darwin
+      - name: Check both signatures
+        run: |
+          chmod +x .artifacts/backend-darwin/backend
+          codesign --verify --strict --all-architectures .artifacts/backend-darwin/backend
+      - name: Exercise the universal backend with GNU Make
+        run: |
+          node scripts/package.mjs --platforms darwin
+          node scripts/verify-protocol.mjs
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -47,15 +74,7 @@ jobs:
       - name: Run Rust unit tests
         working-directory: backend
         run: cargo test --locked
-      - name: Build and verify protocol (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
-          node scripts/build-backend.mjs darwin
-          node scripts/package.mjs --platforms darwin
-          node scripts/verify-protocol.mjs
       - name: Build (Linux x64)
-        if: runner.os == 'Linux'
         run: |
           node scripts/build-backend.mjs linux-x64
           node scripts/package.mjs --platforms linux-x64
